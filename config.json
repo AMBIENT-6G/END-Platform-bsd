@@ -1,0 +1,22 @@
+{
+  "serial": {
+    "port": "/dev/serial0",
+    "baud_rate": 115200,
+    "parity": "N",
+    "stop_bits": 1
+  },
+  "messages": [
+    {
+      "label": "Hello",
+      "text": "Hello"
+    },
+    {
+      "label": "Backscatter demo",
+      "text": "Backscatter"
+    },
+    {
+      "label": "Test message",
+      "text": "LoRa test"
+    }
+  ]
+}
