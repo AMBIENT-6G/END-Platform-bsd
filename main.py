@@ -193,14 +193,14 @@ def render_screen(device: sh1106, messages: list[Message], selected: int, status
         for row, index in enumerate(
             range(first_visible, min(first_visible + VISIBLE_MESSAGES, len(messages)))
         ):
-            y = TEXT_SPACING + row * TEXT_SPACING
+            y = TEXT_SPACING * 1.4 + row * TEXT_SPACING
             label = messages[index].label
             # It is too long to fit on the screen. Truncate.
             if len(label) > 20:
                 label = label[:17] + "..."
             # Draw a rectangle over the selected message.
             if index == selected:
-                draw.rectangle((0, y - 1, 127, y + 10), fill="white", outline="white")
+                draw.rectangle((0, y, 127, y + 11), fill="white", outline="white")
                 draw.text((2, y), "> " + label, fill="black")
             else:
                 draw.text((2, y), "  " + label, fill="white")
