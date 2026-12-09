@@ -1,0 +1,15 @@
+[Unit]
+Description=OLED Display Controller
+After=multi-user.target
+
+[Service]
+Type=simple
+User=bsd
+WorkingDirectory=/home/bsd/END-Platform-bsd
+ExecStart=/home/bsd/END-Platform-bsd/bin/python /home/bsd/END-Platform-bsd/main.py
+
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

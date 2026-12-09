@@ -1,3 +1,11 @@
+"""Raspberry Pi Zero GUI for selecting messages to backscatter via END-Platform.
+
+The selected message is encoded as LoRa symbols and sent over the debug
+board's serial VCOM connection.
+
+License: GNU General Public License v3.0 (GPL-3.0-only); see LICENSE.
+"""
+
 import argparse
 import json
 import logging

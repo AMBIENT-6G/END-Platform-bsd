@@ -11,16 +11,16 @@
       "text": "Hello World!"
     },
     {
-      "label": "Backscatter demo",
-      "text": "Backscatter"
+      "label": "Hidden message",
+      "text": "Six Seven!"
     },
     {
       "label": "Test message",
       "text": "LoRa test"
     },
     {
-      "label": "Welcome!",
-      "text": "A warm Dramco welcome!"
+      "label": "Cheers!",
+      "text": "Merry christmas!"
     }
   ]
 }
