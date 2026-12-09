@@ -2,6 +2,7 @@ import argparse
 import json
 import logging
 import queue
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +26,7 @@ MAX_FRAME_SYMBOLS = (1 << SPREADING_FACTOR) // 2
 # Display settings
 VISIBLE_MESSAGES = 4
 TEXT_SPACING = 12
+INACTIVITY_TIMEOUT_SECONDS = 5 * 60
 
 # GPIO Pin connections for the buttons.
 GPIO_PINS = {
@@ -255,9 +257,36 @@ def run_application(config: AppConfig) -> None:
         ) as ser:
             # First set up the screen.
             render_screen(device, config.messages, selected, status)
+            # Keep the display on for a defined amount of time before clearing it. This avoids burn-in.
+            display_is_on = True
+            last_activity = time.monotonic()
             # Keep running forever.
             while True:
-                action = actions.get()
+                # Wait for an action in the queue for as long as the configured display timeout.
+                if display_is_on:
+                    timeout = max(
+                        0.0,
+                        INACTIVITY_TIMEOUT_SECONDS - (time.monotonic() - last_activity),
+                    )
+                    try:
+                        action = actions.get(timeout=timeout)
+                    except queue.Empty:
+                        # No activity. Disable the display.
+                        device.hide()
+                        display_is_on = False
+                        continue
+                else:
+                    # When the display is off we can wait indefinite.
+                    action = actions.get()
+
+                # Timestamp when the last keypress was registered.
+                last_activity = time.monotonic()
+                # If the keypress was when the display is off, redraw the GUI and don't perform any actions.
+                if not display_is_on:
+                    device.show()
+                    display_is_on = True
+                    render_screen(device, config.messages, selected, status)
+                    continue
 
                 # Decrement or increment the selected message pointer with rollover.
                 # Also clear the status message when selecting a message.
