@@ -184,7 +184,8 @@ def render_screen(device: sh1106, messages: list[Message], selected: int, status
     )
     with canvas(device) as draw:
         # Either draw the status message or a general call to select a message.
-        draw.text((0, 0), status or "Select a message", fill="white", stroke_width=2, stroke_fill="white")
+        draw.text((0, 0), status or "Select a message", fill="white")
+        draw.line((0, TEXT_SPACING + 1, 127, TEXT_SPACING + 1), fill="white", width=1)
 
         # Draw all the visible messages on the screen.
         for row, index in enumerate(
