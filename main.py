@@ -2,12 +2,11 @@ import argparse
 import json
 import logging
 import queue
-import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import numpy as np
+import RPi.GPIO as GPIO
 import serial
 from luma.core.interface.serial import spi
 from luma.core.render import canvas
@@ -15,17 +14,22 @@ from luma.oled.device import sh1106
 
 from lora_phy import LoRaTransmitter
 
+# LoRa PHY settings. Make sure these match with the backscatter firmware.
 SPREADING_FACTOR = 7
 BANDWIDTH = 125e3
 SAMPLE_RATE = 1e6
 PREAMBLE_LENGTH = 8
 SYNC_WORD = 0x12
 MAX_FRAME_SYMBOLS = (1 << SPREADING_FACTOR) // 2
-VISIBLE_MESSAGES = 3
 
+# Display settings
+VISIBLE_MESSAGES = 4
+TEXT_SPACING = 12
+
+# GPIO Pin connections for the buttons.
 GPIO_PINS = {
-    "up": 6,
-    "down": 19,
+    "up": 19,
+    "down": 6,
     "left": 5,
     "right": 26,
     "select": 13,
@@ -51,8 +55,28 @@ class AppConfig:
 
 
 def load_config(path: Path) -> AppConfig:
+    """Load the configuration JSON file.
+    
+    The configuration file must contain a "serial" dict with the following parameters:
+        'port': Serial port to which the MCU is connected.
+        'baud_rate'
+        'parity': Y or N
+        'stop_bits': Amount of stop bits to use. (1, 1.5, 2)
+
+    Secondly it must contain a "messages" list of dicts where each dict has the following keys:
+        'label': This is shown in the GUI for the user to select.
+        'text': The actual message being sent over LoRa.
+    
+    Arguments
+    ----------
+    path: A path to the configuration file.
+
+    Returns
+    -------
+    AppConfig class instantiation with all the loaded configuration parameters as class members.
+    """
     with path.open(encoding="utf-8") as config_file:
-        raw: Any = json.load(config_file)
+        raw = json.load(config_file)
 
     if not isinstance(raw, dict):
         raise ValueError("The configuration root must be a JSON object.")
@@ -104,6 +128,18 @@ def load_config(path: Path) -> AppConfig:
 
 
 def encode_message(text: str) -> list[int]:
+    """Encode the given text message into a valid LoRa frame.
+    
+    The given text messages is encoded in a valid LoRa frame and the symbol numbers are returned in a list.
+    
+    Arguments
+    ---------
+    text: The text message to encode.
+    
+    Returns
+    -------
+    List of integer symbol numbers to be transmitted.
+    """
     transmitter = LoRaTransmitter(
         SPREADING_FACTOR,
         BANDWIDTH,
@@ -128,7 +164,17 @@ def encode_message(text: str) -> list[int]:
     return frame_symbols
 
 
-def render_screen(device: Any, messages: list[Message], selected: int, status: str) -> None:
+def render_screen(device: sh1106, messages: list[Message], selected: int, status: str) -> None:
+    """Render the GUI on the screen.
+    
+    Parameters
+    ----------
+    device: sh1106 device on which to render the GUI.
+    messages: List of messages to display on the screen.
+    selected: Index of the message in the `messages` list which is currently selected.
+    status: A status message which can be displayed at the top of the screen. "" when unused.
+    """
+    # Which is the first visible message in the list of possible messages.
     first_visible = max(
         0,
         min(
@@ -137,16 +183,19 @@ def render_screen(device: Any, messages: list[Message], selected: int, status: s
         ),
     )
     with canvas(device) as draw:
-        draw.text((0, 0), "Select a message", fill="white")
-        draw.text((0, 12), status or "UP/DN select; OK sends", fill="white")
+        # Either draw the status message or a general call to select a message.
+        draw.text((0, 0), status or "Select a message", fill="white", stroke_width=2, stroke_fill="white")
 
+        # Draw all the visible messages on the screen.
         for row, index in enumerate(
             range(first_visible, min(first_visible + VISIBLE_MESSAGES, len(messages)))
         ):
-            y = 26 + row * 12
+            y = TEXT_SPACING + row * TEXT_SPACING
             label = messages[index].label
+            # It is too long to fit on the screen. Truncate.
             if len(label) > 20:
                 label = label[:17] + "..."
+            # Draw a rectangle over the selected message.
             if index == selected:
                 draw.rectangle((0, y - 1, 127, y + 10), fill="white", outline="white")
                 draw.text((2, y), "> " + label, fill="black")
@@ -155,9 +204,9 @@ def render_screen(device: Any, messages: list[Message], selected: int, status: s
 
 
 def run_application(config: AppConfig) -> None:
-    import RPi.GPIO as GPIO
-
+    # Preformed actions are held in a Queue and are processed FIFO.
     actions: queue.Queue[str] = queue.Queue()
+    # Define which keys performs which action.
     pin_actions = {
         GPIO_PINS["up"]: "previous",
         GPIO_PINS["left"]: "previous",
@@ -169,14 +218,18 @@ def run_application(config: AppConfig) -> None:
         GPIO_PINS["key1"]: "send",
     }
 
+    # Use BCM pin numbering.
     GPIO.setmode(GPIO.BCM)
     try:
+        # All GPIOs are buttons. Configure them as inputs with a pull-up.
         for pin in GPIO_PINS.values():
             GPIO.setup(pin, GPIO.IN, pull_up_down=GPIO.PUD_UP)
 
+        # Wrapper function for the event callbacks.
         def enqueue_action(pin: int) -> None:
             actions.put(pin_actions[pin])
 
+        # Add event callbacks for all pins at the falling edge (when the buttons is pushed).
         for pin in pin_actions:
             GPIO.add_event_detect(
                 pin,
@@ -190,6 +243,7 @@ def run_application(config: AppConfig) -> None:
         selected = 0
         status = ""
 
+        # Serial connection to the backscatter MCU.
         with serial.Serial(
             port=config.port,
             baudrate=config.baud_rate,
@@ -197,26 +251,27 @@ def run_application(config: AppConfig) -> None:
             stopbits=config.stop_bits,
             timeout=1,
             write_timeout=2,
-        ) as connection:
+        ) as ser:
+            # First set up the screen.
             render_screen(device, config.messages, selected, status)
+            # Keep running forever.
             while True:
-                try:
-                    action = actions.get(timeout=0.1)
-                except queue.Empty:
-                    continue
+                action = actions.get()
 
+                # Decrement or increment the selected message pointer with rollover.
+                # Also clear the status message when selecting a message.
                 if action == "previous":
                     selected = (selected - 1) % len(config.messages)
                     status = ""
                 elif action == "next":
                     selected = (selected + 1) % len(config.messages)
                     status = ""
-                else:
+                elif action == "send":
                     try:
                         symbols = encode_message(config.messages[selected].text)
                         command = ",".join(map(str, symbols)).encode("ascii") + b"\n"
-                        written = connection.write(command)
-                        connection.flush()
+                        written = ser.write(command)
+                        ser.flush()
                         if written != len(command):
                             raise serial.SerialException(
                                 f"Only wrote {written} of {len(command)} bytes."
@@ -232,7 +287,7 @@ def run_application(config: AppConfig) -> None:
                             "Could not send message %r",
                             config.messages[selected].label,
                         )
-                        status = "Send failed; check console"
+                        status = "Send failed; check logs"
 
                 render_screen(device, config.messages, selected, status)
     finally:

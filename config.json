@@ -7,8 +7,8 @@
   },
   "messages": [
     {
-      "label": "Hello",
-      "text": "Hello"
+      "label": "Hello World!",
+      "text": "Hello World!"
     },
     {
       "label": "Backscatter demo",
@@ -17,6 +17,10 @@
     {
       "label": "Test message",
       "text": "LoRa test"
+    },
+    {
+      "label": "Welcome!",
+      "text": "A warm Dramco welcome!"
     }
   ]
 }

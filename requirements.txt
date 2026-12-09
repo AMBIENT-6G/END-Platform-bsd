@@ -1,5 +1,6 @@
 luma.oled
 numpy
 pyserial
-RPi.GPIO; platform_system == "Linux"
+rpi-lgpio; platform_system == "Linux"
 lora_phy
+spidev
